@@ -7,13 +7,13 @@ use aurex_core::{Backend, Bus, Controller, DeviceInfo, Found, Kind, LedLayout, R
 
 const KEY: &str = "sample";
 const DEVICES: [(&str, &str, Kind); 7] = [
-    ("BlackWidow V4 75%", "Razer", Kind::Keyboard),
-    ("G502 X PLUS", "Logitech", Kind::Mouse),
-    ("HUE 2 strip", "NZXT", Kind::Strip),
-    ("UNI FAN SL120, 3 fans", "Lian Li", Kind::Fans),
-    ("Vengeance RGB, 2 sticks", "Corsair", Kind::Memory),
-    ("ROG Strix GeForce RTX", "ASUS", Kind::Gpu),
-    ("MPG motherboard", "MSI", Kind::Board),
+    ("Compact keyboard", "Sample", Kind::Keyboard),
+    ("Wireless mouse", "Sample", Kind::Mouse),
+    ("Light strip", "Sample", Kind::Strip),
+    ("Case fans, 3 in a row", "Sample", Kind::Fans),
+    ("Memory, 2 sticks", "Sample", Kind::Memory),
+    ("Graphics card", "Sample", Kind::Gpu),
+    ("Motherboard", "Sample", Kind::Board),
 ];
 
 pub struct SampleBackend;
