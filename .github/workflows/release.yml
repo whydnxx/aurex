@@ -1,0 +1,72 @@
+# Pushing a tag like v0.1.0 tests Aurex, builds its setup and publishes both as a GitHub release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in Cargo.toml
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "([^"]+)"').Groups[1].Value
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "the tag is $env:GITHUB_REF_NAME, but Cargo.toml says $version" }
+      - run: rustup update stable --no-self-update
+      - name: Test and build
+        shell: pwsh
+        run: ./release.ps1
+      - name: Write the checksum
+        shell: pwsh
+        run: |
+          $setup = Get-Item target/dist/Aurex-*-setup.exe
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$setup.sha256", "$hash  $($setup.Name)`n")
+      - name: Record that this file was built here, from this source
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: target/dist/Aurex-*-setup.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: target/dist/Aurex-*-setup.exe*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+      - name: Publish
+        run: |
+          sha256sum --check ./*.sha256
+          cat > notes.md <<EOF
+          Download \`$(ls ./*-setup.exe | xargs basename)\` and run it. It installs for one user, without administrator
+          rights, and updates an older version in place.
+
+          The setup isn't signed yet, so Windows may show "Windows protected your PC". To continue, choose
+          **More info**, then **Run anyway**.
+
+          SHA256: \`$(cut -d ' ' -f 1 ./*.sha256)\`
+
+          To check that GitHub built the file from this source: \`gh attestation verify <file> --repo $GH_REPO\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" ./*-setup.exe ./*.sha256 --verify-tag \
+            --title "Aurex ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

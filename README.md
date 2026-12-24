@@ -9,7 +9,13 @@ One app for all the RGB lighting in a computer, whatever the brand. Written in R
 
 Most devices in these pictures are samples that come with Aurex, not connected hardware.
 
-## Run it
+## Install
+
+Download `Aurex-<version>-setup.exe` from [Releases](https://github.com/whydnxx/aurex/releases/latest) and
+run it. It needs no administrator rights. It isn't signed yet, so Windows may show "Windows protected your
+PC": choose **More info**, then **Run anyway**.
+
+## Build it yourself
 
 ```powershell
 cargo build --release
@@ -54,6 +60,9 @@ powershell -ExecutionPolicy Bypass -File release.ps1
 This tests everything and makes `target\dist\Aurex-<version>-setup.exe`. It installs for one user,
 without administrator rights, and updates an older version in place. `--quiet` asks nothing.
 Nothing is signed yet, so Windows warns about an unknown publisher.
+
+To publish, raise `version` in `Cargo.toml`, commit, and push a tag with the same number, like `v0.1.0`.
+GitHub then runs the script above and puts the setup on the Releases page.
 
 ## How it is put together
 
