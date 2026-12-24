@@ -1,5 +1,7 @@
 //! Platforms without their own support yet: Aurex runs, minus what needs the system's help.
 
+use std::path::PathBuf;
+
 use aurex_core::profile::Now;
 
 use super::OpenApp;
@@ -28,6 +30,18 @@ pub fn close(_exe: &str) -> bool {
 
 pub fn set_autostart(_on: bool) -> anyhow::Result<()> {
     anyhow::bail!("not available on this system yet")
+}
+
+pub fn autostart() -> Option<bool> {
+    None
+}
+
+pub fn started_at_sign_in() -> bool {
+    false
+}
+
+pub fn own_folder() -> Option<PathBuf> {
+    None
 }
 
 pub fn held_keys() -> Vec<u8> {

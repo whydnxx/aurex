@@ -144,7 +144,7 @@ fn main() {
         let sleep = ask.clone();
         system::sees_sleep(move |asleep| drop(sleep.unbounded_send(Ask::Sleep(asleep))));
         let shell = shell::Shell::new(ask).inspect_err(|e| log::error!("no icon next to the clock: {e:#}")).ok();
-        let hidden = args.iter().any(|a| a == "--background") && shell.is_some();
+        let hidden = (args.iter().any(|a| a == "--background") || system::started_at_sign_in()) && shell.is_some();
         let page = args.iter().position(|a| a == "--page").and_then(|i| Page::named(args.get(i + 1)?));
         cx.set_global(Aurex { model, main: None, panel: None, page, _shell: shell, _only: only });
         if !hidden {

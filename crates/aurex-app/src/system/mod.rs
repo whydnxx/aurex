@@ -14,7 +14,9 @@ mod other;
 #[cfg(not(windows))]
 use other as os;
 
-pub use os::{OnePerUser, close, held_keys, now, open_apps, sees_sleep, set_autostart, stop_service, version};
+pub use os::{
+    OnePerUser, autostart, close, held_keys, now, open_apps, own_folder, sees_sleep, set_autostart, started_at_sign_in, stop_service, version,
+};
 
 /// A program with a window, offered when making a rule.
 #[derive(Clone, PartialEq, Debug)]

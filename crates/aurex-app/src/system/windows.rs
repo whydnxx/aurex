@@ -1,8 +1,10 @@
-use std::{ffi::c_void, thread};
+use std::{ffi::c_void, fs, path::{Path, PathBuf}, sync::OnceLock, thread};
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, anyhow, bail, ensure};
 use aurex_core::profile::Now;
 use windows::{
+    ApplicationModel::{Activation::ActivationKind, AppInstance, Package, StartupTask, StartupTaskState},
+    Storage::ApplicationData,
     Win32::{
         Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, LPARAM, WAIT_OBJECT_0, WPARAM},
         System::{
@@ -27,7 +29,7 @@ use windows::{
             },
         },
     },
-    core::{BOOL, PCWSTR, PWSTR, w},
+    core::{BOOL, PCWSTR, PWSTR, h, w},
 };
 
 use super::OpenApp;
@@ -199,7 +201,91 @@ pub fn stop_service(name: &'static str) {
     });
 }
 
+/// Whether this copy came from the Microsoft Store, or another package. Windows then keeps its files
+/// and its place in the registry apart, so some things have to be asked for instead of written.
+fn packaged() -> bool {
+    static PACKAGED: OnceLock<bool> = OnceLock::new();
+    *PACKAGED.get_or_init(|| Package::Current().is_ok())
+}
+
+/// The folder for settings, if this copy can't use the usual one. A packaged program that writes to
+/// AppData ends up in a hidden copy of it, which Explorer doesn't show.
+pub fn own_folder() -> Option<PathBuf> {
+    static FOLDER: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOLDER
+        .get_or_init(|| {
+            if !packaged() {
+                return None;
+            }
+            let path = || ApplicationData::Current()?.LocalFolder()?.Path();
+            let dir = path().inspect_err(|e| log::error!("Windows gave no folder for settings: {e}")).ok()?;
+            let dir = PathBuf::from(dir.to_os_string());
+            if let Some(old) = std::env::var_os("APPDATA")
+                && let Err(e) = bring_settings(&Path::new(&old).join("Aurex"), &dir)
+            {
+                log::warn!("the settings of the other Aurex were not copied: {e}");
+            }
+            Some(dir)
+        })
+        .clone()
+}
+
+/// Copies the settings and packs of an Aurex that was installed another way, once.
+fn bring_settings(from: &Path, to: &Path) -> std::io::Result<()> {
+    if to.join("config.json").exists() || !from.join("config.json").exists() {
+        return Ok(());
+    }
+    if from.join("packs").is_dir() {
+        fs::create_dir_all(to.join("packs"))?;
+        for f in fs::read_dir(from.join("packs"))?.flatten().filter(|f| f.path().is_file()) {
+            fs::copy(f.path(), to.join("packs").join(f.file_name()))?;
+        }
+    }
+    // Last, because its presence says that everything is there.
+    fs::copy(from.join("config.json"), to.join("config.json")).map(drop)
+}
+
+/// The same name as in `packaging/AppxManifest.xml`.
+fn startup_task() -> windows::core::Result<StartupTask> {
+    StartupTask::GetAsync(h!("Aurex"))?.join()
+}
+
+/// Whether Windows starts this copy at sign-in, where Windows itself keeps that. The person can also
+/// change it in Task Manager and in Windows' settings.
+pub fn autostart() -> Option<bool> {
+    if !packaged() {
+        return None;
+    }
+    // On a thread of its own, because waiting is not allowed on the one that draws.
+    let state = thread::spawn(|| startup_task()?.State()).join().ok()?;
+    let state = state.inspect_err(|e| log::warn!("Windows didn't say if Aurex starts at sign-in: {e}")).ok()?;
+    Some(matches!(state, StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy))
+}
+
+fn set_startup_task(on: bool) -> Result<()> {
+    let task = startup_task()?;
+    if !on {
+        task.Disable()?;
+        ensure!(task.State()? != StartupTaskState::EnabledByPolicy, "your organization keeps it on");
+        return Ok(());
+    }
+    match task.RequestEnableAsync()?.join()? {
+        StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => Ok(()),
+        StartupTaskState::DisabledByUser => bail!("it was turned off in Windows. Turn it on in Settings, Apps, Startup"),
+        StartupTaskState::DisabledByPolicy => bail!("your organization doesn't allow it"),
+        _ => bail!("Windows didn't turn it on"),
+    }
+}
+
+/// Whether Windows started this copy at sign-in. Otherwise the `--background` option says so.
+pub fn started_at_sign_in() -> bool {
+    packaged() && AppInstance::GetActivatedEventArgs().and_then(|a| a.Kind()).is_ok_and(|k| k == ActivationKind::StartupTask)
+}
+
 pub fn set_autostart(on: bool) -> Result<()> {
+    if packaged() {
+        return thread::spawn(move || set_startup_task(on)).join().map_err(|_| anyhow!("Windows didn't answer"))?;
+    }
     let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
     // SAFETY: the value is a NUL-terminated string and its size is given in bytes.
     unsafe {
@@ -267,5 +353,45 @@ mod tests {
         assert!(n.weekday < 7 && n.hour < 24);
         assert!(n.apps.len() > 5, "{:?}", n.apps);
         println!("locked: {locked}, idle: {}, {}", n.idle_minutes, version());
+    }
+
+    #[test]
+    fn outside_a_package_nothing_changes() {
+        assert!(!packaged() && !started_at_sign_in());
+        assert_eq!((own_folder(), autostart()), (None, None));
+    }
+
+    /// Needs the identity of an installed package, and turns its startup task on and off:
+    /// `Invoke-CommandInDesktopPackage` with this test program, the package's family name and app id `Aurex`.
+    /// That command shows no output, so what it finds goes to `aurex-package-test.txt` next to the Temp folder.
+    #[test]
+    #[ignore = "only inside an installed package"]
+    fn in_a_package_windows_keeps_the_autostart() {
+        let (name, before) = (Package::Current().and_then(|p| p.Id()?.FullName()), autostart());
+        let on = (set_autostart(true).map_err(|e| e.to_string()), autostart());
+        let off = (set_autostart(false).map_err(|e| e.to_string()), autostart());
+        let found = format!("{name:?}\nbefore {before:?}\non {on:?}\noff {off:?}\nfolder {:?}\nat sign-in {}\n", own_folder(), started_at_sign_in());
+        if let Some(to) = std::env::temp_dir().parent().map(|d| d.join("aurex-package-test.txt")) {
+            fs::write(to, &found).unwrap();
+        }
+        assert_eq!((on, off), ((Ok(()), Some(true)), (Ok(()), Some(false))), "{found}");
+    }
+
+    #[test]
+    fn settings_are_brought_along_once() {
+        let base = std::env::temp_dir().join(format!("aurex-bring-{}", std::process::id()));
+        let (from, to) = (base.join("from"), base.join("to"));
+        fs::create_dir_all(from.join("packs")).unwrap();
+        fs::create_dir_all(&to).unwrap();
+        fs::write(from.join("packs/a.json"), "pack").unwrap();
+        bring_settings(&from, &to).unwrap();
+        assert!(!to.join("packs").exists(), "nothing to bring without settings");
+        fs::write(from.join("config.json"), "old").unwrap();
+        bring_settings(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join("packs/a.json")).unwrap(), "pack");
+        fs::write(to.join("config.json"), "new").unwrap();
+        bring_settings(&from, &to).unwrap();
+        assert_eq!(fs::read_to_string(to.join("config.json")).unwrap(), "new");
+        fs::remove_dir_all(base).unwrap();
     }
 }

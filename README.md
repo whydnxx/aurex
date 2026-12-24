@@ -15,6 +15,8 @@ Download `Aurex-<version>-setup.exe` from [Releases](https://github.com/whydnxx/
 run it. It needs no administrator rights. It isn't signed yet, so Windows may show "Windows protected your
 PC": choose **More info**, then **Run anyway**.
 
+Aurex collects no data: see [PRIVACY.md](PRIVACY.md).
+
 ## Build it yourself
 
 ```powershell
@@ -63,6 +65,8 @@ Nothing is signed yet, so Windows warns about an unknown publisher.
 
 To publish, raise `version` in `Cargo.toml`, commit, and push a tag with the same number, like `v0.1.0`.
 GitHub then runs the script above and puts the setup on the Releases page.
+
+The package for the Microsoft Store is made separately: see [packaging](packaging/README.md).
 
 ## How it is put together
 

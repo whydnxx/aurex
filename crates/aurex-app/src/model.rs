@@ -159,6 +159,9 @@ impl Model {
         if let Some(d) = std::env::var_os("AUREX_CONFIG_DIR") {
             return d.into();
         }
+        if let Some(d) = system::own_folder() {
+            return d;
+        }
         let base = if cfg!(windows) { std::env::var_os("APPDATA").map(PathBuf::from) } else { None };
         let base = base.or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from));
         let home = || std::env::home_dir().unwrap_or_default().join(".config");
@@ -176,7 +179,10 @@ impl Model {
 
     pub fn new(cx: &mut Context<Self>) -> Self {
         let path = Self::dir().join("config.json");
-        let cfg = Config::load(&path);
+        let mut cfg = Config::load(&path);
+        if let Some(on) = system::autostart() {
+            cfg.settings.autostart = on;
+        }
         crate::ui::theme::set_light(cfg.settings.light_theme);
         let scene = Scene { layers: cfg.layers.clone(), on: cfg.on, master: cfg.master, solo: None };
         // Until the user says to start looking, no device is touched.
