@@ -1,0 +1,13 @@
+[package]
+name = "aurex-core"
+description = "Colors, effects, layers, profiles, rules and the render engine. No UI, no OS calls."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true

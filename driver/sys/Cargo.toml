@@ -1,0 +1,25 @@
+[package]
+name = "aurex-lights"
+description = "The Windows driver that lights memory sticks for Aurex, and can do nothing else."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "aurex-lights"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+aurex-lights-core = { path = "../core" }
+windows-sys = { version = "0.61", features = [
+  "Wdk_Foundation", "Wdk_Storage_FileSystem", "Wdk_System_SystemServices",
+  "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_IO",
+  "Win32_System_Kernel", "Win32_System_Power",
+] }
+
+[build-dependencies]
+embed-resource = "3"

@@ -1,0 +1,10 @@
+[package]
+name = "aurex-lights-core"
+description = "Everything the driver decides, without Windows or hardware, so it can be tested as a normal program."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization"] }

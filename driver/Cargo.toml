@@ -1,0 +1,21 @@
+# Separate from the app's workspace: a driver needs its own build settings.
+[workspace]
+resolver = "3"
+members = ["core", "sys"]
+default-members = ["core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-only"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+lto = "fat"
+codegen-units = 1
+overflow-checks = false
+debug = "line-tables-only"

@@ -1,0 +1,16 @@
+{
+  "brand": "Example",
+  "name": "K1 keyboard",
+  "kind": "keyboard",
+  "usb": ["1234:5678"],
+  "usage_page": "0xFF00",
+  "lights": 24,
+  "start": ["00 41 01"],
+  "packet": {
+    "size": 65,
+    "head": "00 40 {first} {count}",
+    "per": 20,
+    "order": "grb"
+  },
+  "end": ["00 55"]
+}
