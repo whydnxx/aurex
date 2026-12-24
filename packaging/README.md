@@ -31,6 +31,9 @@ Add-AppxPackage -Register target\dist\store\AppxManifest.xml
 
 **Website:** https://github.com/whydnxx/aurex
 
+**Screenshots:** the files in [screenshots](screenshots), in the order of their numbers. They show sample devices only,
+so no maker's logo is in them.
+
 **Short description**
 
 > One app for the RGB lighting in your computer, whatever the brand.
